@@ -27,6 +27,7 @@ class Main:
     dictionary = {"RunTime": "0", "Sleep_count": "0", "Current_State": " "}
     _start_time = time.perf_counter()
     state_trigger = {}
+    sleep_count = 0
 
     def flog(self, lines):                            #функция записи в лог-файл
         file = open(logpath, 'a')
@@ -73,14 +74,11 @@ class Main:
                 trig = int(ign_on)
                 trig2 = 0
 
-            if s.rel < 1:
-                return
-
     async def scounter(self):
 
         limit = 202 * float(lim)    # пересчет в попугаи ардуино
         q = 0                       # триггер записи в лог
-        sleep_count = 0             # счетчик спящего режима
+        #sleep_count = 0             # счетчик спящего режима
         o = 0
         ser.reset_input_buffer()
         #self._start_time = time.perf_counter()
@@ -110,7 +108,7 @@ class Main:
                 print('high', n)
                 if 5 > o > 3:
                     print('High State')
-                    Main.dictionary["Sleep_count"] = str(sleep_count)
+                    Main.dictionary["Sleep_count"] = str(Main.sleep_count)
                     Main.dictionary["RunTime"] = str(self.currenttime())
                     q = 0
                     o = 4
@@ -123,32 +121,19 @@ class Main:
             if q == 5:
                 from datetime import datetime
                 today = datetime.now()
-                sleep_count += 1
-                print(today, 'sleep_count =', sleep_count)
+                Main.sleep_count += 1
+                print(today, 'sleep_count =', Main.sleep_count)
 
                 now = str(today)
-                sc = str(sleep_count)
+                sc = str(Main.sleep_count)
                 sp = [now, 'sleep_count =', sc]  # строка для лога
                 lines = str(sp)
-                Main.dictionary["Sleep_count"] = str(sleep_count)
+                Main.dictionary["Sleep_count"] = str(Main.sleep_count)
                 Main.dictionary["RunTime"] = str(self.currenttime())
                 self.upd_json()
                 self.flog(lines)            # вызов функции записи в лог
 
             print(Main.dictionary)
-
-            with open("data2.json", "r") as data2:
-                Main.state_trigger = json.load(data2)
-                print(Main.state_trigger)
-                state = Main.state_trigger.get("State", {})
-                print(state)
-                if state == 'OFF':
-                    s.rel = 0
-
-            if s.rel < 1:
-                #task1.cancel()
-                #task2.cancel()
-                return
 
             await asyncio.sleep(0.1)
 
@@ -158,10 +143,6 @@ class Main:
             Main.dictionary["RunTime"] = str(self.currenttime())
             self.upd_json()
             await asyncio.sleep(10)
-            if s.rel < 1:
-                #task1.cancel()
-                #task2.cancel()
-                return
 
     async def _start(self):
 
@@ -177,18 +158,23 @@ class Main:
                         s.rel = 1
                         task1 = asyncio.create_task(self.ign())
                         task2 = asyncio.create_task(self.scounter())
-                        task3 = asyncio.create_task(self.jsondump())
+
+                if s.rel > 0:
+                    if state == 'OFF':
+                        s.rel = 0
+                        task1.cancel()
+                        task2.cancel()
 
             await asyncio.sleep(1)
 
     async def engine(self):
 
-        task1 = asyncio.create_task(self.ign())
-        task2 = asyncio.create_task(self.scounter())
+        task1 = None
+        task2 = None
         task3 = asyncio.create_task(self.jsondump())
         task4 = asyncio.create_task(self._start())
 
-        await asyncio.wait([task1, task2, task3, task4])
+        await asyncio.wait([task3, task4])
 
     def _lounch(self):
 
