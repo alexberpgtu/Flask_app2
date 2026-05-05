@@ -1,0 +1,202 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Управление данными JSON</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+        }
+        .container {
+            max-width: 600px;
+            margin: auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin-bottom: 30px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 20px;
+        }
+        h2 {
+            color: #333;
+        }
+        .data-field {
+            margin: 10px 0;
+            padding: 8px;
+            background: #f9f9f9;
+            border-left: 4px solid #007BFF;
+        }
+        .data-field strong {
+            display: inline-block;
+            width: 120px;
+        }
+        .button-group {
+            display: flex;
+            gap: 20px;
+            margin-top: 15px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border: none;
+            border-radius: 4px;
+            transition: 0.3s;
+        }
+        .btn-off {
+            background-color: #dc3545;
+            color: white;
+        }
+        .btn-on {
+            background-color: #28a745;
+            color: white;
+        }
+        .btn-first {
+            background-color: #6c757d;
+            color: white;
+        }
+        .btn-second {
+            background-color: #ffc107;
+            color: black;
+        }
+        .status {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="section">
+            <h2>Данные из первого JSON</h2>
+            <div id="data1-container">
+                <div class="data-field"><strong>RunTime:</strong> <span id="RunTime">--</span></div>
+                <div class="data-field"><strong>Sleep_count:</strong> <span id="Sleep_count">--</span></div>
+                <div class="data-field"><strong>Current_State:</strong> <span id="Current_State">--</span></div>
+            </div>
+            <div class="status">Обновляется каждые 5 секунд</div>
+        </div>
+
+        <div class="section">
+            <h2>Управление вторым JSON</h2>
+            <div class="button-group">
+                <button id="btnState" class="btn-off">State: OFF</button>
+                <button id="btnAdd" class="btn-first">Add: First</button>
+            </div>
+            <div class="status" id="statusMsg"></div>
+        </div>
+    </div>
+
+    <script>
+        // Получение данных первого JSON
+        async function fetchData1() {
+            try {
+                const response = await fetch('/api/data1');
+                const data = await response.json();
+                document.getElementById('RunTime').innerText = data.RunTime;
+                document.getElementById('Sleep_count').innerText = data.Sleep_count;
+                document.getElementById('Current_State').innerText = data.Current_State;
+            } catch (err) {
+                console.error('Ошибка загрузки data1:', err);
+            }
+        }
+
+        // Получение данных второго JSON (для начальной установки кнопок)
+        async function fetchData2() {
+            try {
+                const response = await fetch('/api/data2');
+                const data = await response.json();
+                updateButtonState('State', data.State);
+                updateButtonState('Add', data.Add);
+            } catch (err) {
+                console.error('Ошибка загрузки data2:', err);
+            }
+        }
+
+        // Обновление внешнего вида кнопки в зависимости от значения
+        function updateButtonState(key, value) {
+            if (key === 'State') {
+                const btn = document.getElementById('btnState');
+                if (value === 'ON') {
+                    btn.innerText = 'State: ON';
+                    btn.className = 'btn-on';
+                } else {
+                    btn.innerText = 'State: OFF';
+                    btn.className = 'btn-off';
+                }
+            } else if (key === 'Add') {
+                const btn = document.getElementById('btnAdd');
+                if (value === 'Second') {
+                    btn.innerText = 'Add: Second';
+                    btn.className = 'btn-second';
+                } else {
+                    btn.innerText = 'Add: First';
+                    btn.className = 'btn-first';
+                }
+            }
+        }
+
+        // Отправка POST запроса для изменения значения
+        async function updateValue(key, newValue) {
+            const oldButtonState = {
+                State: document.getElementById('btnState').innerText.includes('ON') ? 'ON' : 'OFF',
+                Add: document.getElementById('btnAdd').innerText.includes('Second') ? 'Second' : 'First'
+            };
+            // Оптимистично меняем UI
+            updateButtonState(key, newValue);
+
+            const statusDiv = document.getElementById('statusMsg');
+            statusDiv.innerText = 'Отправка запроса...';
+
+            try {
+                const response = await fetch('/api/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ key: key, value: newValue })
+                });
+                if (!response.ok) {
+                    throw new Error(`Ошибка HTTP: ${response.status}`);
+                }
+                const updatedData = await response.json();
+                // Убедимся, что UI соответствует данным с сервера
+                updateButtonState(key, updatedData[key]);
+                statusDiv.innerText = `✅ Значение "${key}" успешно изменено на "${updatedData[key]}"`;
+                setTimeout(() => { statusDiv.innerText = ''; }, 3000);
+            } catch (err) {
+                console.error('Ошибка при обновлении:', err);
+                // Откат UI к предыдущему состоянию
+                updateButtonState(key, oldButtonState[key]);
+                statusDiv.innerText = `❌ Ошибка: не удалось изменить значение. ${err.message}`;
+                setTimeout(() => { statusDiv.innerText = ''; }, 3000);
+            }
+        }
+
+        // Обработчики кнопок
+        document.getElementById('btnState').addEventListener('click', () => {
+            const currentValue = document.getElementById('btnState').innerText.includes('ON') ? 'ON' : 'OFF';
+            const newValue = currentValue === 'ON' ? 'OFF' : 'ON';
+            updateValue('State', newValue);
+        });
+
+        document.getElementById('btnAdd').addEventListener('click', () => {
+            const currentValue = document.getElementById('btnAdd').innerText.includes('Second') ? 'Second' : 'First';
+            const newValue = currentValue === 'Second' ? 'First' : 'Second';
+            updateValue('Add', newValue);
+        });
+
+        // Загружаем данные при загрузке страницы
+        fetchData1();
+        fetchData2();
+
+        // Автообновление первого JSON каждые 5 секунд
+        setInterval(fetchData1, 5000);
+    </script>
+</body>
+</html>
